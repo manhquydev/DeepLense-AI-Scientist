@@ -271,8 +271,9 @@ def annulus_share(attribution: Any, mask: np.ndarray) -> dict[str, Optional[floa
     peak = float(a.max())
     if peak == 0.0:
         return {"share": None, "area_fraction": area}
-    scaled = a / peak
-    share = float(scaled[mask].sum()) / float(scaled.sum())
+    with np.errstate(under="ignore"):
+        scaled = a / peak
+        share = float(scaled[mask].sum()) / float(scaled.sum())
     return {"share": share, "area_fraction": area}
 
 
