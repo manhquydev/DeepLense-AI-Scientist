@@ -255,6 +255,38 @@ def test_annulus_share_rejects_bad_maps():
             annulus_share(np.ones((HW, HW)), bad_mask)
 
 
+def test_annulus_mask_rejects_oversized_integers():
+    for kwargs in (
+        {"radius_px": 10**400, "halfwidth_px": 1.0},
+        {"radius_px": 2.0, "halfwidth_px": 10**400},
+        {"radius_px": 2.0, "halfwidth_px": 1.0, "center": (10**400, 0)},
+        {"radius_px": 2.0, "halfwidth_px": 1.0, "center": (0, 10**400)},
+    ):
+        with pytest.raises(ValueError):
+            annulus_mask((4, 4), **kwargs)
+
+
+def test_annulus_share_large_finite_and_empty():
+    mask = np.array([[True, False], [True, False]])
+    with np.errstate(all="raise"):
+        assert annulus_share(np.array([[1e308, 1e308], [1.0, 1.0]]), mask) == {
+            "share": pytest.approx(0.5),
+            "area_fraction": 0.5,
+        }
+        assert annulus_share(np.full((2, 2), 1e308), mask)["share"] == pytest.approx(0.5)
+    assert annulus_share(np.empty((0, 0)), np.empty((0, 0), dtype=bool)) == {
+        "share": None,
+        "area_fraction": None,
+    }
+
+
+def test_seed_from_digest_rejects_non_hex():
+    for bad in ("0" * 15 + "z" * 49, "0" * 15 + "_" + "0" * 48, "z" * 64):
+        with pytest.raises(ValueError, match="SHA-256"):
+            seed_from_digest(bad)
+    assert seed_from_digest("A" * 64) == seed_from_digest("a" * 64)
+
+
 def test_ig_is_zero_where_the_input_equals_the_baseline():
     # So any IG map follows the light: the null is the input's own annulus share.
     x = _image(8)

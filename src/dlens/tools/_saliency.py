@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import math
 import numbers
+import re
 from collections.abc import Callable
 from typing import Any, Optional
 
@@ -219,7 +220,11 @@ def annulus_mask(
     as ``(row, col)``, where the simulated lens sits.
     """
     for name, v in (("radius_px", radius_px), ("halfwidth_px", halfwidth_px)):
-        if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v):
+        try:
+            finite = math.isfinite(v)
+        except (OverflowError, TypeError):
+            finite = False
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not finite:
             raise ValueError(f"{name} must be a finite number, got {v!r}")
     if radius_px < 0 or halfwidth_px <= 0:
         raise ValueError("radius_px must be >= 0 and halfwidth_px > 0")
@@ -235,7 +240,7 @@ def annulus_mask(
                 and math.isfinite(v)
                 for v in (cy, cx)
             )
-        except (TypeError, ValueError):
+        except (OverflowError, TypeError, ValueError):
             valid = False
         if not valid:
             raise ValueError(
@@ -260,9 +265,14 @@ def annulus_share(attribution: Any, mask: np.ndarray) -> dict[str, Optional[floa
         raise ValueError(f"attribution shape {a.shape} != mask shape {mask.shape}")
     if not np.isfinite(a).all():
         raise ValueError("attribution contains non-finite values")
+    if a.size == 0:
+        return {"share": None, "area_fraction": None}
     area = float(mask.mean())
-    total = float(a.sum())
-    share = float(a[mask].sum()) / total if total > 0 else None
+    peak = float(a.max())
+    if peak == 0.0:
+        return {"share": None, "area_fraction": area}
+    scaled = a / peak
+    share = float(scaled[mask].sum()) / float(scaled.sum())
     return {"share": share, "area_fraction": area}
 
 
@@ -313,7 +323,7 @@ def seed_from_digest(sha256_hex: str) -> int:
     2**20 is 2**-40. Comparing a model with its own initial weights would make the
     check meaningless.
     """
-    if len(sha256_hex) != 64:
+    if not isinstance(sha256_hex, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", sha256_hex):
         raise ValueError("expected a SHA-256 hex digest")
     return int(sha256_hex[:15], 16)
 
